@@ -8,31 +8,33 @@
 </head>
 <body>
 <div class="page">
-  <h1>Riftbound 套牌檢查</h1>
-  <div class="sub" id="meta">載入 decks.json 後，列出未交卡表與不合法的套牌。檔案只在你的瀏覽器內處理，不會上傳。</div>
+  <nav class="lang"><a href="/deckcheck/" data-lang="zh">繁體中文</a> <a href="/deckcheck/ko/" data-lang="ko">한국어</a></nav>
+  <h1 data-i18n="title">Riftbound 套牌檢查</h1>
+  <div class="sub" id="meta" data-i18n="intro">載入 decks.json 後，列出未交卡表與不合法的套牌。檔案只在你的瀏覽器內處理，不會上傳。</div>
 
   <div class="drop" id="drop">
-    把 <code>decks.json</code>（以及 <code>topcut.json</code>）拖到這裡，或
-    <button id="pick" type="button">選擇檔案</button>
+    <span data-i18n="drop">把 <code>decks.json</code>（以及 <code>topcut.json</code>）拖到這裡，或</span>
+    <button id="pick" type="button" data-i18n="pick">選擇檔案</button>
     <input type="file" id="file" accept=".json,application/json" multiple hidden>
   </div>
   <div id="out"></div>
 
-  <section class="panel"><h2>如何取得 decks.json</h2>
+  <section class="panel"><h2 data-i18n="howTitle">如何取得 decks.json</h2>
     <div class="howto">
       <ol>
-        <li>用主辦帳號登入 RGN，打開賽事頁面並切到「參賽者」分頁（等名單出現）。</li>
-        <li>按 F12 開啟開發者工具，切到 Console。</li>
-        <li>按下面的「複製腳本」，貼到 Console 按 Enter，瀏覽器會下載 <code>decks.json</code>。</li>
-        <li>回到這個頁面載入該檔案。</li>
+        <li data-i18n="how1"></li>
+        <li data-i18n="how2"></li>
+        <li data-i18n="how3"></li>
+        <li data-i18n="how4"></li>
       </ol>
-      <button id="copySrc" type="button">複製腳本</button>
-      <details><summary>檢視腳本內容</summary><pre class="src" id="srcView"></pre></details>
+      <button id="copySrc" type="button" data-i18n="copyScript">複製腳本</button>
+      <details><summary data-i18n="viewScript">檢視腳本內容</summary><pre class="src" id="srcView"></pre></details>
     </div>
   </section>
-  <section class="panel"><h2>使用的規則</h2><div class="rules" id="rules"></div></section>
-  <p class="sub">本站為玩家社群製作的非官方工具，與 Riot Games 無隸屬或合作關係。Riftbound 及相關名稱、卡牌圖像為 Riot Games 所有。</p>
+  <section class="panel"><h2 data-i18n="rulesTitle">使用的規則</h2><div class="rules" id="rules"></div></section>
+  <p class="sub" data-i18n="disclaimer"></p>
 </div>
+<script src="i18n.js"></script>
 <script src="cards.js"></script>
 <script src="rules.js"></script>
 <script src="checker.js"></script>

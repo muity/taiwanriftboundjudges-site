@@ -1,6 +1,12 @@
 // 牌組解析、圖鑑比對、合法性檢查（純邏輯，無 DOM）。
 (function () {
+  const t = (k, v) => window.I18N.t(k, v);
   const SECTIONS = ['Legend', 'Champion', 'Main Deck', 'Runes', 'Battlefields', 'Sideboard'];
+  // 韓文分段標題
+  const SECTION_ALIAS = {
+    '전설': 'Legend', '챔피언': 'Champion', '메인 덱': 'Main Deck', '메인덱': 'Main Deck', '룬': 'Runes',
+    '전장': 'Battlefields', '사이드보드': 'Sideboard', '사이드 덱': 'Sideboard',
+  };
   const SECTION_TYPES = {
     Legend: ['legend'],
     Champion: ['unit'],
@@ -24,7 +30,7 @@
     };
     for (const c of cards) {
       const keys = new Set();
-      for (const [n, s] of [[c.n, c.s], [c.nz, c.sz]]) {
+      for (const [n, s] of [[c.n, c.s], [c.nz, c.sz], [c.nk, c.sk]]) {
         if (!n) continue;
         keys.add(norm(n));
         if (s) {
@@ -45,8 +51,8 @@
   function parseDeck(text) {
     text = text || '';
     const link = (text.match(/https?:\/\/\S+/) || [null])[0];
-    const alt = SECTIONS.join('|');
-    text = text.replace(new RegExp(`//\\s*(${alt})\\b`, 'gi'), (_, s) => `\n#SECTION ${s}\n`);
+    const alt = [...SECTIONS, ...Object.keys(SECTION_ALIAS)].join('|');
+    text = text.replace(new RegExp(`//\\s*(${alt})(?![\\p{L}\\p{N}])`, 'giu'), (_, s) => `\n#SECTION ${s}\n`);
     text = text.replace(new RegExp(`^\\s*(${alt})\\s*:?\\s*$`, 'gim'), (_, s) => `#SECTION ${s}`);
     let section = 'Main Deck';
     const entries = [];
@@ -56,7 +62,7 @@
       if (!line || line.startsWith('//')) continue;
       if (line.startsWith('#SECTION ')) {
         const name = line.slice(9).trim().toLowerCase();
-        section = SECTIONS.find((s) => s.toLowerCase() === name) || section;
+        section = SECTIONS.find((s) => s.toLowerCase() === name) || SECTION_ALIAS[name] || section;
         continue;
       }
       const m = line.match(/^(\d+)\s*[xX×]?\s+(.+)$/);
@@ -120,7 +126,7 @@
 
     const legendRows = ok(by('Legend'));
     const legendCount = sum(by('Legend'));
-    if (legendCount !== 1) errors.push(`傳奇需要 1 張，目前 ${legendCount} 張`);
+    if (legendCount !== 1) errors.push(t('e_legend', { n: legendCount }));
     const legend = legendRows.length === 1 ? legendRows[0].card : null;
 
     const main = by('Main Deck');
@@ -130,13 +136,13 @@
 
     if (sum(main) < R.mainDeckMin || sum(main) > R.mainDeckMax) {
       const need = R.mainDeckMin === R.mainDeckMax ? `${R.mainDeckMin}` : `${R.mainDeckMin}～${R.mainDeckMax === Infinity ? '' : R.mainDeckMax}`;
-      errors.push(`主牌組需要 ${need} 張，目前 ${sum(main)} 張`);
+      errors.push(t('e_main', { need, n: sum(main) }));
     }
-    if (sum(runes) !== R.runeCount) errors.push(`符文需要 ${R.runeCount} 張，目前 ${sum(runes)} 張`);
-    if (sum(bf) !== R.battlefieldCount) errors.push(`戰場需要 ${R.battlefieldCount} 張，目前 ${sum(bf)} 張`);
+    if (sum(runes) !== R.runeCount) errors.push(t('e_runes', { need: R.runeCount, n: sum(runes) }));
+    if (sum(bf) !== R.battlefieldCount) errors.push(t('e_bf', { need: R.battlefieldCount, n: sum(bf) }));
     const bfNames = ok(bf).map((r) => r.card.n);
-    if (new Set(bfNames).size !== bfNames.length) errors.push('戰場名稱不可重複');
-    if (sum(side) > R.sideboardMax) errors.push(`備牌最多 ${R.sideboardMax} 張，目前 ${sum(side)} 張`);
+    if (new Set(bfNames).size !== bfNames.length) errors.push(t('e_bfDup'));
+    if (sum(side) > R.sideboardMax) errors.push(t('e_side', { max: R.sideboardMax, n: sum(side) }));
 
     // 同名牌上限
     const counts = new Map();
@@ -144,17 +150,17 @@
       const k = cardKey(r.card);
       counts.set(k, { n: fullName(r.card), q: (counts.get(k)?.q || 0) + r.qty });
     }
-    for (const { n, q } of counts.values()) if (q > R.maxCopies) errors.push(`${n} 有 ${q} 張，超過上限 ${R.maxCopies}`);
+    for (const { n, q } of counts.values()) if (q > R.maxCopies) errors.push(t('e_copies', { name: n, n: q, max: R.maxCopies }));
 
     // 禁卡
     const bannedC = new Set(R.bannedCards.map(norm));
     const bannedB = new Set(R.bannedBattlefields.map(norm));
     for (const r of ok([...main, ...side])) {
       if (bannedC.has(norm(fullName(r.card))) || bannedC.has(norm(r.card.n)) && !r.card.s) {
-        errors.push(`禁卡：${fullName(r.card)}`);
+        errors.push(t('e_banned', { name: fullName(r.card) }));
       }
     }
-    for (const r of ok(bf)) if (bannedB.has(norm(r.card.n))) errors.push(`禁用戰場：${r.card.n}`);
+    for (const r of ok(bf)) if (bannedB.has(norm(r.card.n))) errors.push(t('e_bannedBf', { name: r.card.n }));
 
     if (legend) {
       // 流派限制
@@ -162,19 +168,21 @@
       const off = (c) => c.dom.filter((d) => d !== 'colorless' && !identity.has(d));
       const offCards = [...new Set(ok([...main, ...side, ...runes, ...bf]).filter((r) => off(r.card).length).map((r) => fullName(r.card)))];
       if (offCards.length) {
-        errors.push(`${offCards.length} 種牌的流派不在傳奇流派（${legend.dom.join('/')}）內：` +
-          offCards.slice(0, 6).join('、') + (offCards.length > 6 ? ` 等` : ''));
+        errors.push(t('e_domain', {
+          n: offCards.length, dom: legend.dom.join('/'),
+          list: offCards.slice(0, 6).join(t('listSep')) + (offCards.length > 6 ? t('etc') : ''),
+        }));
       }
       // 指定英雄：主牌組需有與傳奇同英雄名的英雄單位
       const lt = new Set(legend.tags);
       const champs = ok(main).filter((r) => r.card.super.includes('champion') && r.card.tags.some((t) => lt.has(t)));
-      if (!champs.length && main.every((r) => r.status === 'matched')) errors.push(`主牌組缺少指定英雄（${legend.tags.join('/')}）`);
+      if (!champs.length && main.every((r) => r.status === 'matched')) errors.push(t('e_champ', { tags: legend.tags.join('/') }));
       // 簽名牌：主牌組合計至多 R.signatureMax 張；主牌組與備牌的簽名牌英雄標籤都須與傳奇相同
       const sigMain = ok(main).filter((r) => r.card.super.includes('signature'));
-      if (sum(sigMain) > R.signatureMax) errors.push(`簽名牌合計 ${sum(sigMain)} 張，超過上限 ${R.signatureMax}`);
+      if (sum(sigMain) > R.signatureMax) errors.push(t('e_sigCount', { n: sum(sigMain), max: R.signatureMax }));
       for (const r of ok([...main, ...side])) {
         if (r.card.super.includes('signature') && !r.card.tags.some((t) => lt.has(t))) {
-          errors.push(`簽名牌 ${fullName(r.card)}（${r.card.tags.join('/')}）與傳奇英雄（${legend.tags.join('/')}）不符`);
+          errors.push(t('e_sigTag', { name: fullName(r.card), tags: r.card.tags.join('/'), legend: legend.tags.join('/') }));
         }
       }
     }
@@ -198,7 +206,7 @@
     const b64 = d.replace(/-/g, '+').replace(/_/g, '/');
     const bytes = Uint8Array.from(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)), (ch) => ch.charCodeAt(0));
     const deck = JSON.parse(new TextDecoder().decode(bytes)).d;
-    if (!deck || typeof deck !== 'object') throw new Error('格式不符');
+    if (!deck || typeof deck !== 'object') throw new Error(t('e_badFormat'));
     return deck;
   }
 
@@ -210,7 +218,7 @@
         const e = { section, qty: Number(q) || 0, query: code };
         const cands = index.get('code:' + code.toUpperCase()) || [];
         if (cands.length && TC_SECTIONS[key]) rows.push({ ...e, status: 'matched', card: cands[0], printings: [cands[0].code] });
-        else rows.push({ ...e, status: 'not_found', query: TC_SECTIONS[key] ? code : `${code}（未知區塊 ${key}）` });
+        else rows.push({ ...e, status: 'not_found', query: TC_SECTIONS[key] ? code : t('e_unknownSec', { code, key }) });
       }
     }
     const order = Object.values(TC_SECTIONS);
@@ -274,7 +282,7 @@
           tcStatus = 'ok';
         } catch (e) {
           tcStatus = 'error';
-          tcError = '牌表資料無法解讀';
+          tcError = t('e_tcData');
         }
       }
     }

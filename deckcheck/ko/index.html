@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riftbound 套牌檢查</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="page">
+  <nav class="lang"><a href="/deckcheck/" data-lang="zh">繁體中文</a> <a href="/deckcheck/ko/" data-lang="ko">한국어</a></nav>
+  <h1 data-i18n="title">Riftbound 套牌檢查</h1>
+  <div class="sub" id="meta" data-i18n="intro">載入 decks.json 後，列出未交卡表與不合法的套牌。檔案只在你的瀏覽器內處理，不會上傳。</div>
+
+  <div class="drop" id="drop">
+    <span data-i18n="drop">把 <code>decks.json</code>（以及 <code>topcut.json</code>）拖到這裡，或</span>
+    <button id="pick" type="button" data-i18n="pick">選擇檔案</button>
+    <input type="file" id="file" accept=".json,application/json" multiple hidden>
+  </div>
+  <div id="out"></div>
+
+  <section class="panel"><h2 data-i18n="howTitle">如何取得 decks.json</h2>
+    <div class="howto">
+      <ol>
+        <li data-i18n="how1"></li>
+        <li data-i18n="how2"></li>
+        <li data-i18n="how3"></li>
+        <li data-i18n="how4"></li>
+      </ol>
+      <button id="copySrc" type="button" data-i18n="copyScript">複製腳本</button>
+      <details><summary data-i18n="viewScript">檢視腳本內容</summary><pre class="src" id="srcView"></pre></details>
+    </div>
+  </section>
+  <section class="panel"><h2 data-i18n="rulesTitle">使用的規則</h2><div class="rules" id="rules"></div></section>
+  <p class="sub" data-i18n="disclaimer"></p>
+</div>
+<script>window.LANG = 'ko';</script>
+<script src="../i18n.js"></script>
+<script src="../cards.js"></script>
+<script src="../rules.js"></script>
+<script src="../checker.js"></script>
+<script src="../extract_src.js"></script>
+<script src="../app.js"></script>
+</body>
+</html>
