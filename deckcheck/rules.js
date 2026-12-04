@@ -2,8 +2,8 @@
 // 禁卡名單來源：官方 Rules Hub「Constructed Format Legality」(2026-11-23 更新)，請以官方最新公告為準。
 window.RULES = {
   // 規則依據：賽事主辦規則 + Core Rules 103（Deck Construction）
-  mainDeckMin: 40,         // 主牌組至少 40 張（含指定英雄），依 Core Rules 103.3
-  mainDeckMax: Infinity,   // 若要限制「剛好 40 張」，改成 40
+  mainDeckMin: 40,         // 主牌組（含指定英雄）須剛好 40 張：超過或未滿都不合法
+  mainDeckMax: 40,         // Core Rules 103.3 寫「至少 40」，若要改回，把這裡設成 Infinity
   runeCount: 12,           // 符文牌組張數
   battlefieldCount: 3,     // 戰場張數（名稱不可重複）
   maxCopies: 3,            // 同名牌上限（主牌組＋備牌合計，含指定英雄）
