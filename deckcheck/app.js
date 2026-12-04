@@ -8,7 +8,7 @@
   const SEC_LABEL = Object.fromEntries(['Legend', 'Champion', 'Main Deck', 'Runes', 'Battlefields', 'Sideboard'].map((k) => [k, t('s_' + k)]));
   const SRC_LABEL = { rgn: t('src_rgn'), topcut: t('src_topcut') };
   const inArtifact = !!window.claude;
-  const state = { data: null, topcut: {}, source: 'rgn', results: [], deadline: '', banList: R.defaultBanList[lang] || R.defaultBanList.zh };
+  const state = { data: null, topcut: {}, source: 'rgn', results: [], deadline: '', only40: false, banList: R.defaultBanList[lang] || R.defaultBanList.zh };
   try { const b = localStorage.getItem('rb-banlist-' + lang); if (R.banLists[b]) state.banList = b; } catch (e) {}
   try { state.deadline = localStorage.getItem('rb-deadline') || ''; } catch (e) {}
 
@@ -109,7 +109,8 @@
       ...(state.source === 'topcut' && r.used !== 'topcut' ? [`<li class="warn">${t('fallbackRgn')}</li>`] : []),
     ].join('');
     return `<div class="row">${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>${tcPill(r)}${timeInfo(r)}` +
-      (r.legend ? `<span class="tag"> ${esc(t('legendIs', { name: Checker.fullName(r.legend) }))}</span>` : '') + tcAnchor(r) +
+      (r.legend ? `<span class="tag"> ${esc(t('legendIs', { name: Checker.fullName(r.legend) }))}</span>` : '') +
+      `<span class="tag"> ${esc(t('mainCount', { n: r.mainCount }))}</span>` + tcAnchor(r) +
       (msgs ? `<ul class="msgs">${msgs}</ul>` : '') +
       `<details><summary>${t('viewDeck', { src: SRC_LABEL[r.used] })}</summary>${deckTable(r)}</details></div>`;
   }
@@ -129,12 +130,12 @@
   }
 
   function buildCsv() {
-    const head = [...t('csvHead'), t('csvSaved'), t('late'), t('overdue'), t('banLabel')];
+    const head = [...t('csvHead'), t('csvSaved'), t('late'), t('overdue'), t('banLabel'), t('csvMain')];
     const lines = [head];
     for (const r of state.results.filter((x) => x.mismatch)) {
       for (const d of r.compare.all) {
         lines.push([r.player, r.tag, SEC_LABEL[d.section] || d.section, d.name, d.code, d.rgn, d.tc,
-          state.source === 'topcut' ? d.tc : d.rgn, d.rgn !== d.tc ? t('csvDiff') : '', SRC_LABEL[state.source], VERDICT[r.verdict], fmtTime(r.lastSavedAt), isLate(r) ? t('late') : '', r.overdue ? t('overdue') : '', R.banLists[state.banList].label]);
+          state.source === 'topcut' ? d.tc : d.rgn, d.rgn !== d.tc ? t('csvDiff') : '', SRC_LABEL[state.source], VERDICT[r.verdict], fmtTime(r.lastSavedAt), isLate(r) ? t('late') : '', r.overdue ? t('overdue') : '', R.banLists[state.banList].label, r.mainCount]);
       }
     }
     return lines.map((l) => l.map(csvCell).join(',')).join('\r\n');
@@ -188,11 +189,18 @@
         `${data.missing?.length ? ' ' + esc(t('countMissing', { list: data.missing.join(t('listSep')) })) : ''}</div></section>` : '';
     const banBar = `<div class="switchbar" role="radiogroup" aria-label="${t('banLabel')}"><span>${t('banLabel')}</span>` +
       Object.entries(R.banLists).map(([k, v]) => `<button type="button" role="radio" data-ban="${k}" aria-checked="${state.banList === k}">${v.label}</button>`).join('') + '</div>';
+    const exact40 = results.filter((r) => r.mainCount === 40);
+    const mainBar = `<div class="switchbar" role="radiogroup" aria-label="${t('mainFilter')}"><span>${t('mainFilter')}</span>` +
+      `<button type="button" role="radio" data-only40="0" aria-checked="${!state.only40}">${t('showAll')}</button>` +
+      `<button type="button" role="radio" data-only40="1" aria-checked="${state.only40}">${t('only40', { n: exact40.length })}</button></div>` +
+      (state.only40 ? `<p class="sub">${esc(t('only40Note'))}</p>` : '');
     const deadlineBar = `<div class="switchbar deadline"><label for="deadline">${t('deadline')}</label>
       <input type="datetime-local" id="deadline" value="${esc(state.deadline)}">
       <button type="button" id="clearDeadline">${t('clear')}</button></div>` +
       (state.deadline && noTime.length ? `<p class="sub warnline">${esc(t('noTime', { n: noTime.length }))}</p>` : '');
-    $('out').innerHTML = countWarn + banBar + deadlineBar +
+    // 「剛好 40 張」只篩選下方清單，上方統計維持全部參賽者
+    const shown = (list) => (state.only40 ? list.filter((r) => r.mainCount === 40) : list);
+    $('out').innerHTML = countWarn + banBar + mainBar + deadlineBar +
       `<div class="switchbar" role="radiogroup" aria-label="${t('sourceLabel')}"><span>${t('sourceLabel')}</span>
         <button type="button" role="radio" data-src="rgn" aria-checked="${state.source === 'rgn'}">${SRC_LABEL.rgn}</button>
         <button type="button" role="radio" data-src="topcut" aria-checked="${state.source === 'topcut'}">${SRC_LABEL.topcut}</button></div>
@@ -208,14 +216,14 @@
         ${readfail.length ? `<div class="stat warn"><b>${readfail.length}</b><span>${t('v_readfail')}</span></div>` : ''}
       </div>` +
       `<section class="panel"><h2>${t('sec_tc')}</h2>${tcInfo}</section>` +
-      panel(t('sec_mismatch'), mismatch, mismatchRow, exportBar) +
-      (overdue.length ? panel(t('sec_overdue'), overdue, (r) => `<div class="row">${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>${timeInfo(r)}</div>`) : '') +
-      (state.deadline ? panel(t('sec_late'), late, (r) => `<div class="row">${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>${timeInfo(r)}</div>`) : '') +
-      (readfail.length ? panel(t('sec_readfail'), readfail, (r) => `<div class="row">${who(r)}${r.no ? `<span class="tag"> #${r.no}</span>` : ''}</div>`) : '') +
-      panel(t('sec_nodeck'), nodeck, (r) => `<div class="row">${who(r)}</div>`) +
-      panel(t('sec_illegal'), illegal, playerRow) +
-      panel(t('sec_unverified'), unverified, playerRow) +
-      panel(t('sec_legal'), legal, playerRow);
+      panel(t('sec_mismatch'), shown(mismatch), mismatchRow, exportBar) +
+      (overdue.length ? panel(t('sec_overdue'), shown(overdue), (r) => `<div class="row">${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>${timeInfo(r)}</div>`) : '') +
+      (state.deadline ? panel(t('sec_late'), shown(late), (r) => `<div class="row">${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>${timeInfo(r)}</div>`) : '') +
+      (readfail.length ? panel(t('sec_readfail'), shown(readfail), (r) => `<div class="row">${who(r)}${r.no ? `<span class="tag"> #${r.no}</span>` : ''}</div>`) : '') +
+      panel(t('sec_nodeck'), shown(nodeck), (r) => `<div class="row">${who(r)}</div>`) +
+      panel(t('sec_illegal'), shown(illegal), playerRow) +
+      panel(t('sec_unverified'), shown(unverified), playerRow) +
+      panel(t('sec_legal'), shown(legal), playerRow);
 
     const setDeadline = (v) => {
       state.deadline = v;
@@ -228,6 +236,10 @@
     $('out').querySelectorAll('[data-ban]').forEach((btn) => (btn.onclick = () => {
       state.banList = btn.dataset.ban;
       try { localStorage.setItem('rb-banlist-' + lang, state.banList); } catch (e) {}
+      render();
+    }));
+    $('out').querySelectorAll('[data-only40]').forEach((btn) => (btn.onclick = () => {
+      state.only40 = btn.dataset.only40 === '1';
       render();
     }));
     $('out').querySelectorAll('[data-src]').forEach((b) => (b.onclick = () => { state.source = b.dataset.src; render(); }));

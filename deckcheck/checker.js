@@ -444,6 +444,8 @@
     const verdict = check.errors.length ? 'illegal' : unmatched.length ? 'unverified' : 'legal';
     return {
       ...base, verdict, rows, unmatched, unparsed, ...check, rawText: p.deckText,
+      // 主牌組張數（含指定英雄；指向主牌的指定英雄不重複計算）
+      mainCount: rows.filter((r) => !r.pointer && (r.section === 'Main Deck' || r.section === 'Champion')).reduce((n, r) => n + r.qty, 0),
       link, tcStatus, tcError, used, compare: cmp, mismatch: !!cmp?.diffs.length,
     };
   }

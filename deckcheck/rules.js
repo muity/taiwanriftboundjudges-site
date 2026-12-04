@@ -11,12 +11,20 @@ window.RULES = {
   sideboardMax: 10,        // 備牌 0～10 張
   signatureMax: 3,         // 主牌組的簽名牌合計上限；且須與傳奇英雄標籤相同
   // 禁卡表：頁面上可切換。Set 2＝繁體中文賽區第二賽季禁卡表（2026/11/23 生效公告「一」）；
-  // Set 5＝全部清單（公告「一＋二＋三」，與官方 Rules Hub 2026-11-23 版相同）
+  // Set 4＝公告「一＋二」（第四彈發售後）；Set 5＝公告「一＋二＋三」，與官方 Rules Hub 2026-11-23 版相同
   banLists: {
     set2: {
       label: 'Set 2',
       cards: ['Called Shot', 'Draven, Vanquisher', 'Fight or Flight', 'Scrapheap'],
       battlefields: ['The Dreaming Tree', 'Obelisk of Power', "Reaver's Row"],
+    },
+    set4: {
+      label: 'Set 4',
+      cards: [
+        'Called Shot', 'Draven, Vanquisher', 'Fight or Flight', 'Scrapheap',
+        'Ekko, Recurrent', 'Stealthy Pursuer', 'Stacked Deck',
+      ],
+      battlefields: ['The Dreaming Tree', 'Obelisk of Power', "Reaver's Row", "The Arena's Greatest", "Aspirant's Climb"],
     },
     set5: {
       label: 'Set 5',
