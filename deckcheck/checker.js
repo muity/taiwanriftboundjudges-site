@@ -135,7 +135,8 @@
     const bf = by('Battlefields');
 
     if (sum(main) < R.mainDeckMin || sum(main) > R.mainDeckMax) {
-      const need = R.mainDeckMin === R.mainDeckMax ? `${R.mainDeckMin}` : `${R.mainDeckMin}～${R.mainDeckMax === Infinity ? '' : R.mainDeckMax}`;
+      const need = R.mainDeckMin === R.mainDeckMax ? `${R.mainDeckMin}`
+        : R.mainDeckMax === Infinity ? t('atLeast', { n: R.mainDeckMin }) : `${R.mainDeckMin}～${R.mainDeckMax}`;
       errors.push(t('e_main', { need, n: sum(main) }));
     }
     if (sum(runes) !== R.runeCount) errors.push(t('e_runes', { need: R.runeCount, n: sum(runes) }));
