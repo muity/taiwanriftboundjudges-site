@@ -71,3 +71,8 @@ tr.diff td { background: var(--warn-bg); }
 .howto li { margin-bottom: 4px; }
 kbd { font: 12px ui-monospace, monospace; background: var(--subtle); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--ink); }
 .warnline { color: var(--warn); }
+.deadline { gap: 8px; }
+.deadline label { font-weight: 600; }
+.deadline input { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.deadline button { border-radius: 8px !important; }
+.pill.late, .pill.readfail { background: var(--bad-bg); color: var(--bad); }

@@ -10,15 +10,29 @@ window.RULES = {
   countSideboardInCopies: true,
   sideboardMax: 10,        // 備牌 0～10 張
   signatureMax: 3,         // 主牌組的簽名牌合計上限；且須與傳奇英雄標籤相同
+  // 禁卡表：頁面上可切換。Set 2＝繁體中文賽區第二賽季禁卡表（2026/11/23 生效公告「一」）；
+  // Set 5＝全部清單（公告「一＋二＋三」，與官方 Rules Hub 2026-11-23 版相同）
+  banLists: {
+    set2: {
+      label: 'Set 2',
+      cards: ['Called Shot', 'Draven, Vanquisher', 'Fight or Flight', 'Scrapheap'],
+      battlefields: ['The Dreaming Tree', 'Obelisk of Power', "Reaver's Row"],
+    },
+    set5: {
+      label: 'Set 5',
+      cards: [
+        'Called Shot', 'Draven, Vanquisher', 'Fight or Flight', 'Scrapheap',
+        'Ekko, Recurrent', 'Stealthy Pursuer', 'Stacked Deck',
+        'Riven, Broken Blade', "Zhonya's Hourglass", 'Stellacorn Herder', 'Nocturne, Horrifying',
+        'Rhasa the Sunderer', 'Brynhir Thundersong', 'Dazzling Aurora', 'Baited Hook',
+      ],
+      battlefields: [
+        'The Dreaming Tree', 'Obelisk of Power', "Reaver's Row",
+        "The Arena's Greatest", "Aspirant's Climb",
+        "Emperor's Dais", 'Star Spring',
+      ],
+    },
+  },
+  defaultBanList: { zh: 'set2', ko: 'set5' },
   bannedAsOf: '2026-11-23',
-  bannedCards: [
-    'Called Shot', 'Ekko, Recurrent', 'Draven, Vanquisher', 'Fight or Flight', 'Scrapheap',
-    'Stealthy Pursuer', 'Stacked Deck', 'Riven, Broken Blade', "Zhonya's Hourglass",
-    'Stellacorn Herder', 'Nocturne, Horrifying', 'Rhasa the Sunderer', 'Brynhir Thundersong',
-    'Dazzling Aurora', 'Baited Hook',
-  ],
-  bannedBattlefields: [
-    "The Arena's Greatest", "Aspirant's Climb", 'Dreaming Tree', 'Obelisk of Power',
-    "Reaver's Row", 'Star Spring', "Emperor's Dais",
-  ],
 };
