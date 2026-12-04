@@ -225,7 +225,7 @@
   function checkDeck(rows, R) {
     const errors = [];
     const warnings = [];
-    const by = (sec) => rows.filter((r) => !r.pointer && (r.section === sec || (sec === 'Main Deck' && r.section === 'Champion')));
+    const by = (sec) => rows.filter((r) => (r.section === sec || (sec === 'Main Deck' && r.section === 'Champion')));
     const sum = (list) => list.reduce((n, r) => n + r.qty, 0);
     const ok = (list) => list.filter((r) => r.status === 'matched');
 
@@ -354,7 +354,7 @@
     const looseLegend = rgn.some((r) => r.section === 'Legend' && r.legendByHero);
     const map = new Map();
     const put = (rows, side) => {
-      for (const r of rows.filter((x) => !x.pointer)) {
+      for (const r of rows) {
         const section = r.section === 'Champion' ? 'Main Deck' : r.section;
         const id = r.status !== 'matched' ? 'raw:' + norm(r.query)
           : section === 'Legend' && looseLegend ? legendSig(r.card) : cardKey(r.card);
@@ -392,12 +392,12 @@
       if (looksLikeLegend(entries[0], index)) entries[0].section = 'Legend';
     }
     const rows = entries.map((e) => matchEntry(e, index));
-    // 指定英雄區只是「指出」主牌組裡的某張牌（主牌組本身已滿 40 張且含該牌）時，不重複計算
+    // 指定英雄一律計入主牌組。若主牌組本身已滿 40 張又列了同一張，標記起來交由人工確認
     const main = rows.filter((r) => r.section === 'Main Deck');
     if (main.reduce((n, r) => n + r.qty, 0) >= R.mainDeckMin) {
       const have = new Set(main.filter((r) => r.card).map((r) => cardKey(r.card)));
       for (const r of rows.filter((x) => x.section === 'Champion')) {
-        if (r.card ? have.has(cardKey(r.card)) : main.some((m) => m.card && r.candidates?.includes(fullName(m.card)))) r.pointer = true;
+        if (r.card ? have.has(cardKey(r.card)) : main.some((m) => m.card && r.candidates?.includes(fullName(m.card)))) r.dupChampion = true;
       }
     }
     return { rows, unparsed };
@@ -442,12 +442,17 @@
     const rows = used === 'topcut' ? tc : rgn.rows;
     const unparsed = used === 'topcut' ? [] : rgn.unparsed;
     const check = checkDeck(rows, R);
+    // 指定英雄重複列出：若所有問題都來自多算的那張指定英雄，列入待人工確認；另有其他違規仍判不合法
+    const dup = rows.filter((r) => r.dupChampion);
+    const onlyFromDup = dup.length > 0 && !checkDeck(rows.filter((r) => !r.dupChampion), R).errors.length;
+    if (dup.length) check.warnings.push(t('w_dupChampion', { name: dup.map((r) => (r.card ? fullName(r.card) : r.query)).join(t('listSep')) }));
     const unmatched = rows.filter((r) => r.status !== 'matched');
-    const verdict = check.errors.length ? 'illegal' : unmatched.length ? 'unverified' : 'legal';
+    const verdict = check.errors.length && !onlyFromDup ? 'illegal' : unmatched.length || dup.length ? 'unverified' : 'legal';
     return {
       ...base, verdict, rows, unmatched, unparsed, ...check, rawText: p.deckText,
-      // 主牌組張數（含指定英雄；指向主牌的指定英雄不重複計算）
-      mainCount: rows.filter((r) => !r.pointer && (r.section === 'Main Deck' || r.section === 'Champion')).reduce((n, r) => n + r.qty, 0),
+      // 主牌組張數（含指定英雄）
+      dupChampion: dup.length > 0,
+      mainCount: rows.filter((r) => (r.section === 'Main Deck' || r.section === 'Champion')).reduce((n, r) => n + r.qty, 0),
       link, tcStatus, tcError, used, compare: cmp, mismatch: !!cmp?.diffs.length,
     };
   }
