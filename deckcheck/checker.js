@@ -82,6 +82,11 @@
     const k = norm(e.query);
     let cands = (index.get(k) || []).filter((c) => types.includes(c.type));
     if (!cands.length && e.section === 'Legend') {
+      // 「英雄名 - 傳奇名」或「英雄名, 傳奇名」（例如 Irelia - Blade Dancer、伊瑞莉雅, 舞劍靈使）
+      const parts = e.query.split(/\s+[-–—]\s+|\s*[,，|｜]\s*/);
+      if (parts.length === 2) cands = (index.get(norm(parts[1])) || []).filter((c) => c.type === 'legend');
+    }
+    if (!cands.length && e.section === 'Legend') {
       cands = index.get('legend-tag:' + k) || [];
       if (!cands.length) {
         // 例如寫「凱莎」：找同名英雄單位，再用其英雄標籤找傳奇

@@ -153,7 +153,9 @@
       <p><button type="button" id="copyCsv">${t('copyCsv')}</button> ${inArtifact ? '' : `<button type="button" id="dlCsv">${t('dlCsv')}</button>`}</p>
       <textarea id="csvFallback" class="fallback" hidden readonly></textarea></div>` : '';
 
-    $('out').innerHTML =
+    const countWarn = data.registered > results.length
+      ? `<section class="panel"><div class="empty warnline">${esc(t('countWarn', { registered: data.registered, found: results.length }))}</div></section>` : '';
+    $('out').innerHTML = countWarn +
       `<div class="switchbar" role="radiogroup" aria-label="${t('sourceLabel')}"><span>${t('sourceLabel')}</span>
         <button type="button" role="radio" data-src="rgn" aria-checked="${state.source === 'rgn'}">${SRC_LABEL.rgn}</button>
         <button type="button" role="radio" data-src="topcut" aria-checked="${state.source === 'topcut'}">${SRC_LABEL.topcut}</button></div>
