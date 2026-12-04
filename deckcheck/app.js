@@ -8,8 +8,9 @@
   const SEC_LABEL = Object.fromEntries(['Legend', 'Champion', 'Main Deck', 'Runes', 'Battlefields', 'Sideboard'].map((k) => [k, t('s_' + k)]));
   const SRC_LABEL = { rgn: t('src_rgn'), topcut: t('src_topcut') };
   const inArtifact = !!window.claude;
-  const state = { data: null, topcut: {}, source: 'rgn', results: [], deadline: '', only40: false, banList: R.defaultBanList[lang] || R.defaultBanList.zh };
+  const state = { data: null, topcut: {}, source: 'rgn', results: [], deadline: '', only40: false, exactMain: false, banList: R.defaultBanList[lang] || R.defaultBanList.zh };
   try { const b = localStorage.getItem('rb-banlist-' + lang); if (R.banLists[b]) state.banList = b; } catch (e) {}
+  try { state.exactMain = localStorage.getItem('rb-exact-main') === '1'; } catch (e) {}
   try { state.deadline = localStorage.getItem('rb-deadline') || ''; } catch (e) {}
 
   const fmtTime = (v) => {
@@ -39,7 +40,7 @@
       return (c && localName(c)) || n;
     };
     $('rules').innerHTML = esc(t('rules', {
-      main: R.mainDeckMin === R.mainDeckMax ? R.mainDeckMin : t('atLeast', { n: R.mainDeckMin }),
+      main: state.exactMain || R.mainDeckMin === R.mainDeckMax ? t('exactly', { n: R.mainDeckMin }) : t('atLeast', { n: R.mainDeckMin }),
       runes: R.runeCount, bf: R.battlefieldCount, side: R.sideboardMax, copies: R.maxCopies, sig: R.signatureMax, date: R.bannedAsOf,
     })) + `<p><b>${esc(t('banNow', { name: list.label }))}</b><br>${esc(t('banCards'))}${esc(list.cards.map(zhName).join(t('listSep')))}` +
       `<br>${esc(t('banBfs'))}${esc(list.battlefields.map(zhName).join(t('listSep')))}</p>`;
@@ -130,12 +131,12 @@
   }
 
   function buildCsv() {
-    const head = [...t('csvHead'), t('csvSaved'), t('late'), t('overdue'), t('banLabel'), t('csvMain')];
+    const head = [...t('csvHead'), t('csvSaved'), t('late'), t('overdue'), t('banLabel'), t('csvMain'), t('mainRule')];
     const lines = [head];
     for (const r of state.results.filter((x) => x.mismatch)) {
       for (const d of r.compare.all) {
         lines.push([r.player, r.tag, SEC_LABEL[d.section] || d.section, d.name, d.code, d.rgn, d.tc,
-          state.source === 'topcut' ? d.tc : d.rgn, d.rgn !== d.tc ? t('csvDiff') : '', SRC_LABEL[state.source], VERDICT[r.verdict], fmtTime(r.lastSavedAt), isLate(r) ? t('late') : '', r.overdue ? t('overdue') : '', R.banLists[state.banList].label, r.mainCount]);
+          state.source === 'topcut' ? d.tc : d.rgn, d.rgn !== d.tc ? t('csvDiff') : '', SRC_LABEL[state.source], VERDICT[r.verdict], fmtTime(r.lastSavedAt), isLate(r) ? t('late') : '', r.overdue ? t('overdue') : '', R.banLists[state.banList].label, r.mainCount, t(state.exactMain ? 'exactly' : 'atLeast', { n: R.mainDeckMin })]);
       }
     }
     return lines.map((l) => l.map(csvCell).join(',')).join('\r\n');
@@ -160,7 +161,7 @@
   function render() {
     const data = state.data;
     if (!data) return;
-    const results = state.results = data.decks.map((p) => Checker.analyzePlayer(p, index, R, { source: state.source, topcut: state.topcut, banList: state.banList }));
+    const results = state.results = data.decks.map((p) => Checker.analyzePlayer(p, index, R, { source: state.source, topcut: state.topcut, banList: state.banList, exactMain: state.exactMain }));
     const overdue = results.filter((r) => r.overdue);
     const g = (v) => results.filter((r) => r.verdict === v);
     const readfail = g('readfail'), late = results.filter(isLate);
@@ -189,6 +190,10 @@
         `${data.missing?.length ? ' ' + esc(t('countMissing', { list: data.missing.join(t('listSep')) })) : ''}</div></section>` : '';
     const banBar = `<div class="switchbar" role="radiogroup" aria-label="${t('banLabel')}"><span>${t('banLabel')}</span>` +
       Object.entries(R.banLists).map(([k, v]) => `<button type="button" role="radio" data-ban="${k}" aria-checked="${state.banList === k}">${v.label}</button>`).join('') + '</div>';
+    const ruleBar = `<div class="switchbar" role="radiogroup" aria-label="${t('mainRule')}"><span>${t('mainRule')}</span>` +
+      `<button type="button" role="radio" data-exact="0" aria-checked="${!state.exactMain}">${t('atLeast', { n: R.mainDeckMin })}</button>` +
+      `<button type="button" role="radio" data-exact="1" aria-checked="${state.exactMain}">${t('exactly', { n: R.mainDeckMin })}</button></div>` +
+      (state.exactMain ? `<p class="sub">${esc(t('exactNote'))}</p>` : '');
     const exact40 = results.filter((r) => r.mainCount === 40);
     const mainBar = `<div class="switchbar" role="radiogroup" aria-label="${t('mainFilter')}"><span>${t('mainFilter')}</span>` +
       `<button type="button" role="radio" data-only40="0" aria-checked="${!state.only40}">${t('showAll')}</button>` +
@@ -200,7 +205,7 @@
       (state.deadline && noTime.length ? `<p class="sub warnline">${esc(t('noTime', { n: noTime.length }))}</p>` : '');
     // 「剛好 40 張」只篩選下方清單，上方統計維持全部參賽者
     const shown = (list) => (state.only40 ? list.filter((r) => r.mainCount === 40) : list);
-    $('out').innerHTML = countWarn + banBar + mainBar + deadlineBar +
+    $('out').innerHTML = countWarn + banBar + ruleBar + mainBar + deadlineBar +
       `<div class="switchbar" role="radiogroup" aria-label="${t('sourceLabel')}"><span>${t('sourceLabel')}</span>
         <button type="button" role="radio" data-src="rgn" aria-checked="${state.source === 'rgn'}">${SRC_LABEL.rgn}</button>
         <button type="button" role="radio" data-src="topcut" aria-checked="${state.source === 'topcut'}">${SRC_LABEL.topcut}</button></div>
@@ -236,6 +241,11 @@
     $('out').querySelectorAll('[data-ban]').forEach((btn) => (btn.onclick = () => {
       state.banList = btn.dataset.ban;
       try { localStorage.setItem('rb-banlist-' + lang, state.banList); } catch (e) {}
+      render();
+    }));
+    $('out').querySelectorAll('[data-exact]').forEach((btn) => (btn.onclick = () => {
+      state.exactMain = btn.dataset.exact === '1';
+      try { localStorage.setItem('rb-exact-main', state.exactMain ? '1' : '0'); } catch (e) {}
       render();
     }));
     $('out').querySelectorAll('[data-only40]').forEach((btn) => (btn.onclick = () => {

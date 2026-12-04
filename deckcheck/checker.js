@@ -413,6 +413,8 @@
     }
     const banKey = R.banLists[opts.banList] ? opts.banList : R.defaultBanList.zh;
     R = { ...R, bannedCards: R.banLists[banKey].cards, bannedBattlefields: R.banLists[banKey].battlefields };
+    // 主牌組剛好 40 張模式：超過或不足都不合法
+    if (opts.exactMain) R.mainDeckMax = R.mainDeckMin;
     const rgn = readRgn(p.deckText, index, R);
     const link = topcutLink(p.deckText);
 
