@@ -17,10 +17,11 @@
     <button id="pick" type="button" data-i18n="pick">選擇檔案</button>
     <input type="file" id="file" accept=".json,application/json" multiple hidden>
   </div>
+  <nav class="jumpbar" id="jump" hidden></nav>
   <div id="out"></div>
 
-  <section class="panel"><h2 data-i18n="howTitle">如何取得 decks.json 和 topcut.json</h2>
-    <div class="howto">
+  <section class="panel" data-panel="howto"><h2><button type="button" class="fold" data-fold="howto" aria-expanded="true"><span data-i18n="howTitle">如何取得 decks.json 和 topcut.json</span></button></h2>
+    <div class="body"><div class="howto">
       <p data-i18n="howStart"></p>
       <button id="copySrc" type="button" data-i18n="copyScript">複製 decks.json 腳本</button>
       <details><summary data-i18n="viewScript">檢視腳本內容</summary><pre class="src" id="srcView"></pre></details>
@@ -29,9 +30,9 @@
       <div data-i18n="howTopcut"></div>
       <div data-i18n="howLoad"></div>
       <div data-i18n="howFix"></div>
-    </div>
+    </div></div>
   </section>
-  <section class="panel"><h2 data-i18n="rulesTitle">使用的規則</h2><div class="rules" id="rules"></div></section>
+  <section class="panel" data-panel="rules"><h2><button type="button" class="fold" data-fold="rules" aria-expanded="true"><span data-i18n="rulesTitle">使用的規則</span></button></h2><div class="body"><div class="rules" id="rules"></div></div></section>
   <p class="sub" data-i18n="disclaimer"></p>
 </div>
 <script src="i18n.js"></script>

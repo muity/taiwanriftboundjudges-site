@@ -12,6 +12,10 @@
   try { const b = localStorage.getItem('rb-banlist-' + lang); if (R.banLists[b]) state.banList = b; } catch (e) {}
   try { state.deadline = localStorage.getItem('rb-deadline') || ''; } catch (e) {}
 
+  // 收合的區塊（記在這台瀏覽器）
+  state.folded = new Set();
+  try { state.folded = new Set(JSON.parse(localStorage.getItem('rb-folded') || '[]')); } catch (e) {}
+
   const fmtTime = (v) => {
     const d = Checker.parseSavedAt(v);
     return d ? d.toLocaleString(lang === 'ko' ? 'ko-KR' : 'zh-TW', { hour12: false }) : (v || '');
@@ -135,10 +139,64 @@
 
   const mismatchRow = (r) => `<div class="row">${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>${tcAnchor(r)}${diffTable(r)}</div>`;
 
-  function panel(title, list, render, extra = '') {
-    return `<section class="panel"><h2>${title} (${list.length})</h2>${extra}` +
-      (list.length ? list.map(render).join('') : `<div class="empty">${t('none')}</div>`) + '</section>';
+  // 可收合區塊：標題列捲動時固定在上方快捷列下面
+  function box(id, title, body) {
+    return `<section class="panel" data-panel="${id}"${id === 'sync' ? ' id="sync"' : ''}><h2><button type="button" class="fold" data-fold="${id}" aria-expanded="true"><span>${title}</span></button></h2>` +
+      `<div class="body">${body}</div></section>`;
   }
+  function panel(id, title, list, render, extra = '') {
+    return box(id, `${title} (${list.length})`, extra + (list.length ? list.map(render).join('') : `<div class="empty">${t('none')}</div>`));
+  }
+
+  function applyFolds() {
+    document.querySelectorAll('section[data-panel]').forEach((s) => {
+      const folded = state.folded.has(s.dataset.panel);
+      s.classList.toggle('folded', folded);
+      s.querySelector('.body').hidden = folded;
+      s.querySelector('.fold').setAttribute('aria-expanded', String(!folded));
+    });
+  }
+
+  // 頁面最上方的快捷列：每個區塊一顆按鈕，收起來的區塊也能隨時點開
+  function updateJump() {
+    const nav = $('jump');
+    nav.hidden = !state.data;
+    if (state.data) {
+      const left = nav.querySelector('.chips')?.scrollLeft || 0;
+      const sections = [...document.querySelectorAll('section[data-panel]')];
+      nav.innerHTML = `<button type="button" data-foldall="1">${t('foldAll')}</button><button type="button" data-foldall="">${t('openAll')}</button>` +
+        `<div class="chips">` + sections.map((s) => `<button type="button" class="chip${state.folded.has(s.dataset.panel) ? ' off' : ''}" data-jump="${s.dataset.panel}">` +
+          `${state.folded.has(s.dataset.panel) ? '▸ ' : ''}${esc(s.querySelector('.fold span').textContent)}</button>`).join('') + '</div>';
+      nav.querySelector('.chips').scrollLeft = left;
+    }
+    document.documentElement.style.setProperty('--jump', (nav.hidden ? 0 : nav.offsetHeight) + 'px');
+  }
+
+  function setFolded(ids, folded) {
+    ids.forEach((id) => (folded ? state.folded.add(id) : state.folded.delete(id)));
+    try { localStorage.setItem('rb-folded', JSON.stringify([...state.folded])); } catch (e) {}
+    applyFolds();
+    updateJump();
+  }
+
+  const sectionOf = (id) => document.querySelector(`section[data-panel="${id}"]`);
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('[data-fold], [data-jump], [data-foldall]');
+    if (!btn) return;
+    if (btn.dataset.fold !== undefined) {
+      const id = btn.dataset.fold;
+      const stuck = sectionOf(id).getBoundingClientRect().top < $('jump').offsetHeight;
+      setFolded([id], !state.folded.has(id));
+      if (stuck) sectionOf(id).scrollIntoView(); // 在長清單中途收合時，停在該區塊標題
+    } else if (btn.dataset.jump !== undefined) {
+      const id = btn.dataset.jump;
+      setFolded([id], false);
+      sectionOf(id).scrollIntoView();
+    } else {
+      setFolded([...document.querySelectorAll('section[data-panel]')].map((s) => s.dataset.panel), !!btn.dataset.foldall);
+    }
+  });
+  window.addEventListener('resize', updateJump);
 
   // ---- 匯出：只含 RGN 與 TopCut 不一致的牌表 ----
   function csvCell(v) {
@@ -222,19 +280,21 @@
         `${esc(t('f_' + k, { n: results.filter(FILTERS[k]).length }))}</button>`).join('') + '</div>' +
       (state.mainFilter === 'all' ? '' : `<p class="sub">${esc(t('f_note_' + state.mainFilter))}</p>`);
     const trials = results.filter((r) => r.trial).length;
-    const syncPanel = `<section class="panel" id="sync"><h2>${t('sec_sync')}</h2><div class="howto">
+    const syncPanel = box('sync', t('sec_sync'), `<div class="howto">
       <p>${t('syncHow')}</p>
       <p><b id="selCount">${esc(t('selCount', { n: state.sel.size }))}</b></p>
       <p><button type="button" data-pickall="illegal">${t('pickIllegal')}</button>
       <button type="button" data-pickall="unverified">${t('pickUnverified')}</button>
       <button type="button" data-pickall="">${t('pickClear')}</button>
-      <button type="button" id="copyRefetch"${state.sel.size ? '' : ' disabled'}>${t('copyRefetch')}</button></p>
+      <button type="button" id="copyRefetch"${state.sel.size ? '' : ' disabled'}>${t('copyRefetch')}</button>
+      <button type="button" id="bulkRefetch" class="primary"></button></p>
+      <p id="bulkMsg" hidden></p>
       <textarea id="refetchFallback" class="fallback" hidden readonly></textarea>
       ${state.notice ? `<p class="warnline">${esc(state.notice)}</p>` : ''}
       ${state.merged ? `<p>${esc(t('saveHint'))}</p><p><button type="button" id="copyData">${t('copyData')}</button>
         ${inArtifact ? '' : `<button type="button" id="dlData">${t('dlData')}</button>`}</p><textarea id="dataFallback" class="fallback" hidden readonly></textarea>` : ''}
       ${trials ? `<p class="warnline">${esc(t('trialCount', { n: trials }))}</p>` : ''}
-    </div></section>`;
+    </div>`);
     const deadlineBar = `<div class="switchbar deadline"><label for="deadline">${t('deadline')}</label>
       <input type="datetime-local" id="deadline" value="${esc(state.deadline)}">
       <button type="button" id="clearDeadline">${t('clear')}</button></div>` +
@@ -242,7 +302,7 @@
     // 篩選只影響下方清單，上方統計維持全部參賽者
     const shown = (list) => list.filter(FILTERS[state.mainFilter]);
     // 判定清單：篩選時整個沒有符合的就不顯示
-    const verdictPanel = (title, list, rowFn) => (state.mainFilter === 'all' || shown(list).length ? panel(title, shown(list), rowFn) : '');
+    const verdictPanel = (id, list, rowFn) => (state.mainFilter === 'all' || shown(list).length ? panel(id, t('sec_' + id), shown(list), rowFn) : '');
     $('out').innerHTML = countWarn + banBar + mainBar + deadlineBar +
       `<div class="switchbar" role="radiogroup" aria-label="${t('sourceLabel')}"><span>${t('sourceLabel')}</span>
         <button type="button" role="radio" data-src="rgn" aria-checked="${state.source === 'rgn'}">${SRC_LABEL.rgn}</button>
@@ -259,15 +319,15 @@
         ${readfail.length ? `<div class="stat warn"><b>${readfail.length}</b><span>${t('v_readfail')}</span></div>` : ''}
       </div>` +
       syncPanel +
-      `<section class="panel"><h2>${t('sec_tc')}</h2>${tcInfo}</section>` +
-      panel(t('sec_mismatch'), shown(mismatch), mismatchRow, exportBar) +
-      (overdue.length ? panel(t('sec_overdue'), shown(overdue), (r) => `<div class="row">${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>${timeInfo(r)}</div>`) : '') +
-      (state.deadline ? panel(t('sec_late'), shown(late), (r) => `<div class="row">${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>${timeInfo(r)}</div>`) : '') +
-      (readfail.length ? verdictPanel(t('sec_readfail'), readfail, (r) => `<div class="row">${pickBox(r)}${who(r)}${r.no ? `<span class="tag"> #${r.no}</span>` : ''}</div>`) : '') +
-      verdictPanel(t('sec_nodeck'), nodeck, (r) => `<div class="row">${pickBox(r)}${who(r)}${timeInfo(r)}</div>`) +
-      verdictPanel(t('sec_illegal'), illegal, playerRow) +
-      verdictPanel(t('sec_unverified'), unverified, playerRow) +
-      verdictPanel(t('sec_legal'), legal, playerRow);
+      box('tc', t('sec_tc'), tcInfo) +
+      panel('mismatch', t('sec_mismatch'), shown(mismatch), mismatchRow, exportBar) +
+      (overdue.length ? panel('overdue', t('sec_overdue'), shown(overdue), (r) => `<div class="row">${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>${timeInfo(r)}</div>`) : '') +
+      (state.deadline ? panel('late', t('sec_late'), shown(late), (r) => `<div class="row">${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>${timeInfo(r)}</div>`) : '') +
+      (readfail.length ? verdictPanel('readfail', readfail, (r) => `<div class="row">${pickBox(r)}${who(r)}${r.no ? `<span class="tag"> #${r.no}</span>` : ''}</div>`) : '') +
+      verdictPanel('nodeck', nodeck, (r) => `<div class="row">${pickBox(r)}${who(r)}${timeInfo(r)}</div>`) +
+      verdictPanel('illegal', illegal, playerRow) +
+      verdictPanel('unverified', unverified, playerRow) +
+      verdictPanel('legal', legal, playerRow);
 
     const setDeadline = (v) => {
       state.deadline = v;
@@ -296,6 +356,8 @@
       a.download = `deck-diff-${state.source}.csv`;
       a.click();
     };
+    applyFolds();
+    updateJump();
   }
 
   function refetchScript() {
@@ -308,6 +370,37 @@
     $('selCount').textContent = t('selCount', { n: state.sel.size });
     $('copyRefetch').disabled = !state.sel.size;
     $('copyRefetch').textContent = t('copyRefetch');
+    updateBulk();
+  }
+
+  // 一鍵批量重抓：所有不是「合法」的玩家（退賽且未交的除外），加上手動勾選的
+  const needsRefetch = (r) => r.verdict !== 'legal' && !(r.dropped && r.verdict === 'nodeck');
+  const bulkKeys = () => new Set([...state.sel, ...state.results.filter(needsRefetch).map(keyOf)]);
+  function updateBulk() {
+    const n = bulkKeys().size;
+    $('bulkRefetch').textContent = t('bulkRefetch', { n });
+    $('bulkRefetch').disabled = !n;
+  }
+  const rgnUrl = () => (/^https:\/\/rgn\.playriftbound\.com\//.test(state.data.eventUrl || '') ? state.data.eventUrl : '');
+
+  async function bulkRefetch() {
+    bulkKeys().forEach((k) => state.sel.add(k));
+    $('out').querySelectorAll('[data-sel]').forEach((b) => (b.checked = state.sel.has(keyOf(state.results[b.dataset.sel]))));
+    updateSelCount();
+    const script = refetchScript();
+    let copied = true;
+    try { await navigator.clipboard.writeText(script); }
+    catch (e) {
+      copied = false;
+      const area = $('refetchFallback');
+      area.hidden = false; area.value = script; area.select();
+    }
+    const url = rgnUrl();
+    const msg = $('bulkMsg');
+    msg.hidden = false;
+    msg.innerHTML = esc(t(copied ? 'bulkDone' : 'bulkManual', { n: state.sel.size })) +
+      (url ? ` <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t('bulkOpen'))}</a>` : '');
+    if (copied && url) window.open(url, '_blank', 'noopener'); // 若被瀏覽器擋下，上面的連結可手動開啟
   }
 
   function bindSync(results) {
@@ -325,6 +418,8 @@
       updateSelCount();
     }));
     $('copyRefetch').onclick = () => copyText(refetchScript(), $('copyRefetch'), $('refetchFallback'));
+    $('bulkRefetch').onclick = bulkRefetch;
+    updateBulk();
     if ($('copyData')) $('copyData').onclick = () => copyText(JSON.stringify(state.data), $('copyData'), $('dataFallback'));
     if ($('dlData')) $('dlData').onclick = () => {
       const a = document.createElement('a');
@@ -363,6 +458,8 @@
   // 重新判定後，玩家可能換到別的清單：畫面捲到他的新位置
   function rerenderAt(i) {
     render();
+    const target = $('out').querySelector(`[data-row="${i}"]`)?.closest('section[data-panel]');
+    if (target) setFolded([target.dataset.panel], false);
     $('out').querySelector(`[data-row="${i}"]`)?.scrollIntoView({ block: 'center' });
   }
 
@@ -429,6 +526,8 @@
     }
   }
 
+  applyFolds();
+  updateJump();
   $('srcView').textContent = window.EXTRACT_SRC;
   $('copySrc').onclick = async () => {
     try { await navigator.clipboard.writeText(window.EXTRACT_SRC); $('copySrc').textContent = t('copied'); }

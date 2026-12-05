@@ -30,8 +30,21 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); 
 .stat b { display: block; font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .stat span { color: var(--mute); font-size: 13px; }
 .stat.bad b { color: var(--bad); } .stat.ok b { color: var(--ok); } .stat.warn b { color: var(--warn); }
-section.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin: 14px 0; overflow: hidden; }
-section.panel > h2 { margin: 0; padding: 12px 16px; font-size: 16px; border-bottom: 1px solid var(--line); }
+section.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin: 14px 0; scroll-margin-top: var(--jump, 0px); }
+section.panel > h2 { position: sticky; top: var(--jump, 0px); z-index: 10; margin: 0; font-size: 16px; background: var(--surface); border-bottom: 1px solid var(--line); border-radius: 11px 11px 0 0; }
+section.panel.folded > h2 { border-bottom: 0; border-radius: 11px; }
+button.fold { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 16px; border: 0; border-radius: inherit; background: transparent; font-weight: 700; text-align: left; }
+h2 > button.fold { border-radius: 11px; }
+button.fold::before { content: "▾"; color: var(--accent); }
+button.fold[aria-expanded="false"]::before { content: "▸"; }
+.jumpbar { position: sticky; top: 0; z-index: 20; display: flex; gap: 6px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.jumpbar[hidden] { display: none; }
+.jumpbar button { flex: none; font-size: 13px; padding: 4px 10px; white-space: nowrap; }
+.jumpbar .chips { display: flex; gap: 6px; min-width: 0; overflow-x: auto; padding-left: 6px; border-left: 1px solid var(--line); }
+.jumpbar .chip { border-radius: 99px; }
+.jumpbar .chip.off { background: var(--subtle); color: var(--mute); border-style: dashed; }
+.row { scroll-margin-top: calc(var(--jump, 0px) + 52px); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
 .empty { padding: 12px 16px; color: var(--mute); }
 .row { padding: 10px 16px; border-bottom: 1px solid var(--line); min-width: 0; }
 .row:last-child { border-bottom: 0; }
