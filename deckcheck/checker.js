@@ -406,7 +406,7 @@
   // opts.source: 'rgn'（預設）或 'topcut'；opts.topcut: { pid: {d} | {error} }
   function analyzePlayer(p, index, R, opts = {}) {
     const source = opts.source || 'rgn';
-    const base = { no: p.no, player: p.player, tag: p.tag, dropped: !!p.dropped, overdue: !!p.overdue, lastSavedAt: p.lastSavedAt || null };
+    const base = { no: p.no, player: p.player, tag: p.tag, dropped: !!p.dropped, overdue: !!p.overdue, updatedAt: p.updatedAt || null, lastSavedAt: p.lastSavedAt || null };
     if (!p.deckText || !p.deckText.trim()) {
       // 畫面上有「檢視牌組」但沒讀到內容：是讀取失敗，不是沒交
       return { ...base, verdict: p.hasDeck && p.deckText == null ? 'readfail' : 'nodeck', tcStatus: 'none' };

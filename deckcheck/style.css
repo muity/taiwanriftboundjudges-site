@@ -76,3 +76,7 @@ kbd { font: 12px ui-monospace, monospace; background: var(--subtle); border: 1px
 .deadline input { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
 .deadline button { border-radius: 8px !important; }
 .pill.late, .pill.readfail { background: var(--bad-bg); color: var(--bad); }
+.pick { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; font-size: 12px; color: var(--mute); cursor: pointer; }
+.howto code { overflow-wrap: anywhere; }
+button:disabled { opacity: .5; cursor: default; }
+.editor textarea.deckedit { width: 100%; min-height: 260px; font: 13px/1.45 ui-monospace, monospace; background: var(--subtle); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }

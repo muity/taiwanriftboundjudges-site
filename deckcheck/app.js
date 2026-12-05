@@ -8,7 +8,7 @@
   const SEC_LABEL = Object.fromEntries(['Legend', 'Champion', 'Main Deck', 'Runes', 'Battlefields', 'Sideboard'].map((k) => [k, t('s_' + k)]));
   const SRC_LABEL = { rgn: t('src_rgn'), topcut: t('src_topcut') };
   const inArtifact = !!window.claude;
-  const state = { data: null, topcut: {}, source: 'rgn', results: [], deadline: '', mainFilter: 'all', banList: R.defaultBanList[lang] || R.defaultBanList.zh };
+  const state = { data: null, topcut: {}, source: 'rgn', results: [], deadline: '', mainFilter: 'all', sel: new Set(), edits: new Map(), open: new Set(), notice: '', merged: false, banList: R.defaultBanList[lang] || R.defaultBanList.zh };
   try { const b = localStorage.getItem('rb-banlist-' + lang); if (R.banLists[b]) state.banList = b; } catch (e) {}
   try { state.deadline = localStorage.getItem('rb-deadline') || ''; } catch (e) {}
 
@@ -23,7 +23,11 @@
     return !!saved && saved.getTime() > new Date(state.deadline).getTime();
   }
   const timeInfo = (r) => (isLate(r) ? `<span class="pill late">${t('late')}</span>` : '') +
-    (r.lastSavedAt ? `<span class="tag"> ${esc(t('savedAt', { time: fmtTime(r.lastSavedAt) }))}</span>` : '');
+    (r.lastSavedAt ? `<span class="tag"> ${esc(t('savedAt', { time: fmtTime(r.lastSavedAt) }))}</span>` : '') +
+    (r.updatedAt ? `<span class="pill legal">${t('updated')}</span><span class="tag"> ${esc(t('updatedAt', { time: fmtTime(r.updatedAt) }))}</span>` : '');
+  const keyOf = (p) => p.player + '\u0001' + p.tag;
+  const pickBox = (r) => `<label class="pick"><input type="checkbox" data-sel="${r.i}"${state.sel.has(keyOf(r)) ? ' checked' : ''}> ${t('pickOne')}</label>`;
+  const openAttr = (id) => (state.open.has(id) ? ' open' : '');
 
   // 靜態文字
   document.documentElement.lang = lang === 'ko' ? 'ko' : 'zh-TW';
@@ -99,6 +103,17 @@
       '</table>';
   }
 
+  // 試改牌表：只在網頁上重新判定，不會寫回 RGN
+  function editor(r) {
+    const p = state.data.decks[r.i];
+    const text = state.edits.get(keyOf(r)) ?? p.deckText ?? '';
+    return `<div class="editor"><p class="sub">${esc(t('editNote'))}${r.used === 'topcut' ? ' ' + esc(t('editTopcut')) : ''}</p>
+      <textarea class="deckedit" data-text="${r.i}" spellcheck="false" aria-label="${t('editDeck')}">${esc(text)}</textarea>
+      <p><button type="button" data-apply="${r.i}">${t('recheck')}</button>
+      <button type="button" data-copyedit="${r.i}">${t('copyDeck')}</button>
+      ${r.trial ? `<button type="button" data-revert="${r.i}">${t('revert')}</button>` : ''}</p></div>`;
+  }
+
   function playerRow(r) {
     const msgs = [
       ...r.errors.map((m) => `<li class="err">${esc(m)}</li>`),
@@ -108,11 +123,14 @@
       ...(r.tcError ? [`<li class="warn">TopCut：${esc(r.tcError)}</li>`] : []),
       ...(state.source === 'topcut' && r.used !== 'topcut' ? [`<li class="warn">${t('fallbackRgn')}</li>`] : []),
     ].join('');
-    return `<div class="row">${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>${tcPill(r)}${timeInfo(r)}` +
+    return `<div class="row" data-row="${r.i}">${pickBox(r)}${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>` +
+      `${r.trial ? `<span class="pill unverified">${t('trial')}</span>` : ''}${tcPill(r)}${timeInfo(r)}` +
       (r.legend ? `<span class="tag"> ${esc(t('legendIs', { name: Checker.fullName(r.legend) }))}</span>` : '') +
       `<span class="tag"> ${esc(t('mainCount', { n: r.mainCount }))}</span>` + tcAnchor(r) +
       (msgs ? `<ul class="msgs">${msgs}</ul>` : '') +
-      `<details><summary>${t('viewDeck', { src: SRC_LABEL[r.used] })}</summary>${deckTable(r)}</details></div>`;
+      `<details data-open="deck:${r.i}"${openAttr('deck:' + r.i)}><summary>${t('viewDeck', { src: SRC_LABEL[r.used] })}</summary>${deckTable(r)}</details>` +
+      `<details data-open="edit:${r.i}" data-editor="${r.i}"${openAttr('edit:' + r.i)}><summary>${t('editDeck')}</summary>` +
+      `${state.open.has('edit:' + r.i) ? editor(r) : ''}</details></div>`;
   }
 
   const mismatchRow = (r) => `<div class="row">${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>${tcAnchor(r)}${diffTable(r)}</div>`;
@@ -130,12 +148,12 @@
   }
 
   function buildCsv() {
-    const head = [...t('csvHead'), t('csvSaved'), t('late'), t('overdue'), t('banLabel'), t('csvMain')];
+    const head = [...t('csvHead'), t('csvSaved'), t('late'), t('overdue'), t('banLabel'), t('csvMain'), t('updated')];
     const lines = [head];
     for (const r of state.results.filter((x) => x.mismatch)) {
       for (const d of r.compare.all) {
         lines.push([r.player, r.tag, SEC_LABEL[d.section] || d.section, d.name, d.code, d.rgn, d.tc,
-          state.source === 'topcut' ? d.tc : d.rgn, d.rgn !== d.tc ? t('csvDiff') : '', SRC_LABEL[state.source], VERDICT[r.verdict], fmtTime(r.lastSavedAt), isLate(r) ? t('late') : '', r.overdue ? t('overdue') : '', R.banLists[state.banList].label, r.mainCount]);
+          state.source === 'topcut' ? d.tc : d.rgn, d.rgn !== d.tc ? t('csvDiff') : '', SRC_LABEL[state.source], VERDICT[r.verdict], fmtTime(r.lastSavedAt), isLate(r) ? t('late') : '', r.overdue ? t('overdue') : '', R.banLists[state.banList].label, r.mainCount, r.updatedAt ? fmtTime(r.updatedAt) : '']);
       }
     }
     return lines.map((l) => l.map(csvCell).join(',')).join('\r\n');
@@ -160,7 +178,11 @@
   function render() {
     const data = state.data;
     if (!data) return;
-    const results = state.results = data.decks.map((p) => Checker.analyzePlayer(p, index, R, { source: state.source, topcut: state.topcut, banList: state.banList }));
+    const results = state.results = data.decks.map((p, i) => {
+      const edit = state.edits.get(keyOf(p));
+      const r = Checker.analyzePlayer(edit === undefined ? p : { ...p, deckText: edit }, index, R, { source: state.source, topcut: state.topcut, banList: state.banList });
+      return { ...r, i, trial: edit !== undefined };
+    });
     const overdue = results.filter((r) => r.overdue);
     const g = (v) => results.filter((r) => r.verdict === v);
     const readfail = g('readfail'), late = results.filter(isLate);
@@ -189,22 +211,38 @@
         `${data.missing?.length ? ' ' + esc(t('countMissing', { list: data.missing.join(t('listSep')) })) : ''}</div></section>` : '';
     const banBar = `<div class="switchbar" role="radiogroup" aria-label="${t('banLabel')}"><span>${t('banLabel')}</span>` +
       Object.entries(R.banLists).map(([k, v]) => `<button type="button" role="radio" data-ban="${k}" aria-checked="${state.banList === k}">${v.label}</button>`).join('') + '</div>';
-    // 主牌組張數篩選：全部／剛好 40／超過或未滿 40（不合法）。未交牌表的人不算在後兩類
+    // 套牌篩選：合法＝沒有問題；不合法＝可能有問題（違規＋待人工確認）。再按一次取消篩選。未交牌表的人兩邊都不算
     const FILTERS = {
       all: () => true,
-      exact: (r) => r.mainCount === R.mainDeckMin,
-      off: (r) => r.mainCount !== undefined && r.mainCount !== R.mainDeckMin,
+      ok: (r) => r.verdict === 'legal',
+      bad: (r) => r.verdict === 'illegal' || r.verdict === 'unverified',
     };
-    const mainBar = `<div class="switchbar" role="radiogroup" aria-label="${t('mainFilter')}"><span>${t('mainFilter')}</span>` +
-      Object.keys(FILTERS).map((k) => `<button type="button" role="radio" data-main="${k}" aria-checked="${state.mainFilter === k}">` +
+    const mainBar = `<div class="switchbar" role="group" aria-label="${t('mainFilter')}"><span>${t('mainFilter')}</span>` +
+      ['ok', 'bad'].map((k) => `<button type="button" data-main="${k}" aria-checked="${state.mainFilter === k}" aria-pressed="${state.mainFilter === k}">` +
         `${esc(t('f_' + k, { n: results.filter(FILTERS[k]).length }))}</button>`).join('') + '</div>' +
       (state.mainFilter === 'all' ? '' : `<p class="sub">${esc(t('f_note_' + state.mainFilter))}</p>`);
+    const trials = results.filter((r) => r.trial).length;
+    const syncPanel = `<section class="panel" id="sync"><h2>${t('sec_sync')}</h2><div class="howto">
+      <p>${t('syncHow')}</p>
+      <p><b id="selCount">${esc(t('selCount', { n: state.sel.size }))}</b></p>
+      <p><button type="button" data-pickall="illegal">${t('pickIllegal')}</button>
+      <button type="button" data-pickall="unverified">${t('pickUnverified')}</button>
+      <button type="button" data-pickall="">${t('pickClear')}</button>
+      <button type="button" id="copyRefetch"${state.sel.size ? '' : ' disabled'}>${t('copyRefetch')}</button></p>
+      <textarea id="refetchFallback" class="fallback" hidden readonly></textarea>
+      ${state.notice ? `<p class="warnline">${esc(state.notice)}</p>` : ''}
+      ${state.merged ? `<p>${esc(t('saveHint'))}</p><p><button type="button" id="copyData">${t('copyData')}</button>
+        ${inArtifact ? '' : `<button type="button" id="dlData">${t('dlData')}</button>`}</p><textarea id="dataFallback" class="fallback" hidden readonly></textarea>` : ''}
+      ${trials ? `<p class="warnline">${esc(t('trialCount', { n: trials }))}</p>` : ''}
+    </div></section>`;
     const deadlineBar = `<div class="switchbar deadline"><label for="deadline">${t('deadline')}</label>
       <input type="datetime-local" id="deadline" value="${esc(state.deadline)}">
       <button type="button" id="clearDeadline">${t('clear')}</button></div>` +
       (state.deadline && noTime.length ? `<p class="sub warnline">${esc(t('noTime', { n: noTime.length }))}</p>` : '');
     // 篩選只影響下方清單，上方統計維持全部參賽者
     const shown = (list) => list.filter(FILTERS[state.mainFilter]);
+    // 判定清單：篩選時整個沒有符合的就不顯示
+    const verdictPanel = (title, list, rowFn) => (state.mainFilter === 'all' || shown(list).length ? panel(title, shown(list), rowFn) : '');
     $('out').innerHTML = countWarn + banBar + mainBar + deadlineBar +
       `<div class="switchbar" role="radiogroup" aria-label="${t('sourceLabel')}"><span>${t('sourceLabel')}</span>
         <button type="button" role="radio" data-src="rgn" aria-checked="${state.source === 'rgn'}">${SRC_LABEL.rgn}</button>
@@ -220,15 +258,16 @@
         ${state.deadline ? `<div class="stat bad"><b>${late.length}</b><span>${t('st_late')}</span></div>` : ''}
         ${readfail.length ? `<div class="stat warn"><b>${readfail.length}</b><span>${t('v_readfail')}</span></div>` : ''}
       </div>` +
+      syncPanel +
       `<section class="panel"><h2>${t('sec_tc')}</h2>${tcInfo}</section>` +
       panel(t('sec_mismatch'), shown(mismatch), mismatchRow, exportBar) +
       (overdue.length ? panel(t('sec_overdue'), shown(overdue), (r) => `<div class="row">${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>${timeInfo(r)}</div>`) : '') +
       (state.deadline ? panel(t('sec_late'), shown(late), (r) => `<div class="row">${who(r)}<span class="pill ${r.verdict}">${VERDICT[r.verdict]}</span>${timeInfo(r)}</div>`) : '') +
-      (readfail.length ? panel(t('sec_readfail'), shown(readfail), (r) => `<div class="row">${who(r)}${r.no ? `<span class="tag"> #${r.no}</span>` : ''}</div>`) : '') +
-      panel(t('sec_nodeck'), shown(nodeck), (r) => `<div class="row">${who(r)}</div>`) +
-      panel(t('sec_illegal'), shown(illegal), playerRow) +
-      panel(t('sec_unverified'), shown(unverified), playerRow) +
-      panel(t('sec_legal'), shown(legal), playerRow);
+      (readfail.length ? verdictPanel(t('sec_readfail'), readfail, (r) => `<div class="row">${pickBox(r)}${who(r)}${r.no ? `<span class="tag"> #${r.no}</span>` : ''}</div>`) : '') +
+      verdictPanel(t('sec_nodeck'), nodeck, (r) => `<div class="row">${pickBox(r)}${who(r)}${timeInfo(r)}</div>`) +
+      verdictPanel(t('sec_illegal'), illegal, playerRow) +
+      verdictPanel(t('sec_unverified'), unverified, playerRow) +
+      verdictPanel(t('sec_legal'), legal, playerRow);
 
     const setDeadline = (v) => {
       state.deadline = v;
@@ -244,9 +283,10 @@
       render();
     }));
     $('out').querySelectorAll('[data-main]').forEach((btn) => (btn.onclick = () => {
-      state.mainFilter = btn.dataset.main;
+      state.mainFilter = state.mainFilter === btn.dataset.main ? 'all' : btn.dataset.main;
       render();
     }));
+    bindSync(results);
     $('out').querySelectorAll('[data-src]').forEach((b) => (b.onclick = () => { state.source = b.dataset.src; render(); }));
     if ($('copyTc')) $('copyTc').onclick = () => copyText(topcutScript(pending), $('copyTc'), $('tcFallback'));
     if ($('copyCsv')) $('copyCsv').onclick = () => copyText(buildCsv(), $('copyCsv'), $('csvFallback'));
@@ -258,20 +298,134 @@
     };
   }
 
+  function refetchScript() {
+    const targets = state.data.decks.filter((p) => state.sel.has(keyOf(p))).map(({ player, tag }) => ({ player, tag }));
+    // 用函式取代，避免玩家名稱裡的 $ 被當成取代語法
+    return window.EXTRACT_SRC.replace('const TARGETS = []; /*TARGETS*/', () => `const TARGETS = ${JSON.stringify(targets)}; /*TARGETS*/`);
+  }
+
+  function updateSelCount() {
+    $('selCount').textContent = t('selCount', { n: state.sel.size });
+    $('copyRefetch').disabled = !state.sel.size;
+    $('copyRefetch').textContent = t('copyRefetch');
+  }
+
+  function bindSync(results) {
+    const out = $('out');
+    // 勾選不重畫整頁（人數多時才不會卡）
+    out.querySelectorAll('[data-sel]').forEach((box) => (box.onchange = () => {
+      const k = keyOf(results[box.dataset.sel]);
+      if (box.checked) state.sel.add(k); else state.sel.delete(k);
+      updateSelCount();
+    }));
+    out.querySelectorAll('[data-pickall]').forEach((btn) => (btn.onclick = () => {
+      if (!btn.dataset.pickall) state.sel.clear();
+      else results.filter((r) => r.verdict === btn.dataset.pickall).forEach((r) => state.sel.add(keyOf(r)));
+      out.querySelectorAll('[data-sel]').forEach((box) => (box.checked = state.sel.has(keyOf(results[box.dataset.sel]))));
+      updateSelCount();
+    }));
+    $('copyRefetch').onclick = () => copyText(refetchScript(), $('copyRefetch'), $('refetchFallback'));
+    if ($('copyData')) $('copyData').onclick = () => copyText(JSON.stringify(state.data), $('copyData'), $('dataFallback'));
+    if ($('dlData')) $('dlData').onclick = () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' }));
+      a.download = 'decks.json';
+      a.click();
+    };
+    const bindEditor = (box) => {
+      box.querySelectorAll('[data-apply]').forEach((btn) => (btn.onclick = () => {
+        const i = btn.dataset.apply;
+        const p = state.data.decks[i];
+        const text = box.querySelector('textarea').value;
+        if (text === (p.deckText ?? '')) state.edits.delete(keyOf(p)); else state.edits.set(keyOf(p), text);
+        rerenderAt(i);
+      }));
+      box.querySelectorAll('[data-revert]').forEach((btn) => (btn.onclick = () => {
+        state.edits.delete(keyOf(state.data.decks[btn.dataset.revert]));
+        rerenderAt(btn.dataset.revert);
+      }));
+      box.querySelectorAll('[data-copyedit]').forEach((btn) => (btn.onclick = async () => {
+        const area = box.querySelector('textarea');
+        try { await navigator.clipboard.writeText(area.value); btn.textContent = t('copied'); }
+        catch (e) { area.select(); btn.textContent = t('copyManual'); }
+      }));
+    };
+    out.querySelectorAll('details[data-open]').forEach((d) => d.addEventListener('toggle', () => {
+      if (d.open) state.open.add(d.dataset.open); else state.open.delete(d.dataset.open);
+      if (d.open && d.dataset.editor !== undefined && !d.querySelector('.editor')) {
+        d.insertAdjacentHTML('beforeend', editor(results[d.dataset.editor]));
+        bindEditor(d);
+      }
+    }));
+    out.querySelectorAll('details[data-editor]').forEach(bindEditor);
+  }
+
+  // 重新判定後，玩家可能換到別的清單：畫面捲到他的新位置
+  function rerenderAt(i) {
+    render();
+    $('out').querySelector(`[data-row="${i}"]`)?.scrollIntoView({ block: 'center' });
+  }
+
+  // 把重抓的部分資料併入目前名單
+  function merge(update) {
+    if (!state.data) throw new Error(t('needBase'));
+    const eventId = (u) => String(u || '').split('/events/')[1]?.split(/[/?#]/)[0];
+    if (eventId(update.eventUrl) !== eventId(state.data.eventUrl)) throw new Error(t('otherEvent'));
+    const at = new Map(state.data.decks.map((p, i) => [keyOf(p), i]));
+    let changed = 0;
+    let same = 0;
+    const failed = (update.notFound || []).map((p) => p.player + p.tag);
+    for (const u of update.decks) {
+      const k = keyOf(u);
+      const i = at.get(k);
+      if (u.hasDeck && u.deckText == null) { failed.push(u.player + u.tag); continue; }
+      if (i === undefined) { state.data.decks.push(u); changed++; continue; }
+      const old = state.data.decks[i];
+      state.sel.delete(k);
+      const norm = (s) => String(s ?? '').replace(/\r/g, '');
+      if (norm(old.deckText) === norm(u.deckText) && !!old.dropped === !!u.dropped) { same++; continue; }
+      const hadDeck = !!old.deckText;
+      state.data.decks[i] = {
+        ...old,
+        deckText: u.deckText,
+        hasDeck: u.hasDeck,
+        dropped: u.dropped,
+        // 原本就有交牌：保留玩家的提交時間與逾期標記，另記更新時間。原本沒交：這次就是提交時間
+        lastSavedAt: hadDeck ? old.lastSavedAt : u.lastSavedAt,
+        overdue: hadDeck ? old.overdue : u.overdue,
+        updatedAt: hadDeck ? u.lastSavedAt || update.exportedAt : old.updatedAt,
+      };
+      state.edits.delete(k);
+      changed++;
+    }
+    state.merged = true;
+    state.notice = t('merged', { changed, same }) + (failed.length ? ' ' + t('mergeFailed', { list: failed.join(t('listSep')) }) : '');
+  }
+
   // 接受 decks.json（RGN）與 topcut.json，依內容分辨
   function accept(json) {
-    if (Array.isArray(json.decks)) state.data = json;
+    if (Array.isArray(json.decks) && json.partial) merge(json);
+    else if (Array.isArray(json.decks)) {
+      state.data = json;
+      state.sel.clear(); state.edits.clear(); state.open.clear();
+      state.notice = ''; state.merged = false;
+    }
     else if (json.topcut && typeof json.topcut === 'object') Object.assign(state.topcut, json.topcut);
     else throw new Error(t('badFile'));
   }
 
   async function load(files) {
     try {
-      for (const f of files) accept(JSON.parse(await f.text()));
+      const list = [];
+      for (const f of files) list.push(JSON.parse(await f.text()));
+      // 同時拖入多個檔案時，部分更新檔排在完整名單之後
+      list.sort((x, y) => !!x.partial - !!y.partial).forEach(accept);
       if (state.data) render();
       else $('out').innerHTML = `<section class="panel"><div class="empty">${t('needDecks')}</div></section>`;
     } catch (e) {
-      $('out').innerHTML = `<section class="panel"><div class="empty">${esc(t('readError', { msg: e.message }))}</div></section>`;
+      const msg = esc(t('readError', { msg: e.message }));
+      if (state.data) { render(); $('out').insertAdjacentHTML('afterbegin', `<section class="panel"><div class="empty warnline">${msg}</div></section>`); }
+      else $('out').innerHTML = `<section class="panel"><div class="empty">${msg}</div></section>`;
     }
   }
 
