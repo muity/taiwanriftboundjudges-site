@@ -181,3 +181,6 @@ a.entry>.card{flex:1}
 @media(max-width:700px){
   .bar nav{flex-wrap:nowrap;justify-content:safe center}
 }
+
+/* 頁尾聲明：寬螢幕各排一行，窄螢幕自動換行 */
+footer p{max-width:none}
